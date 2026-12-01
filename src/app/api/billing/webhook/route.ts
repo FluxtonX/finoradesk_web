@@ -10,6 +10,7 @@ import {
   adminClient,
   billingConfigured,
 } from "@/lib/server/billing";
+import { logFailure } from "@/lib/server/log";
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   if (!billingConfigured())
@@ -29,10 +30,12 @@ export async function POST(request: NextRequest) {
       request.headers.get("stripe-signature") ?? "",
       process.env.STRIPE_WEBHOOK_SECRET!,
     );
-  } catch {
+  } catch (e) {
+    logFailure("stripe_webhook.invalid_signature", {}, e);
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   }
   if (!eventIsSubscription(event)) return NextResponse.json({ received: true });
+  const details = { event_id: event.id, event_type: event.type };
   try {
     const snapshot = event.data.object as { id: string };
     const subscription = await stripeClient().subscriptions.retrieve(
@@ -69,11 +72,17 @@ export async function POST(request: NextRequest) {
       .select("stripe_customer_id")
       .eq("organization_id", meta.organization_id)
       .single();
-    if (profileError || profile?.stripe_customer_id !== customer)
+    if (profileError || profile?.stripe_customer_id !== customer) {
+      logFailure(
+        "stripe_webhook.unknown_owner",
+        { ...details, organization_id: meta.organization_id },
+        profileError,
+      );
       return NextResponse.json(
         { error: "Unknown subscription owner." },
         { status: 409 },
       );
+    }
     const periodEnd = subscription.items.data[0]?.current_period_end;
     const { error } = await server.rpc("apply_web_subscription_event", {
       org: meta.organization_id,
@@ -89,7 +98,8 @@ export async function POST(request: NextRequest) {
     });
     if (error) throw error;
     return NextResponse.json({ received: true });
-  } catch {
+  } catch (e) {
+    logFailure("stripe_webhook.apply_failed", details, e);
     return NextResponse.json(
       { error: "Subscription update failed. Retry delivery." },
       { status: 503 },

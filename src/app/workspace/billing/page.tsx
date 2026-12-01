@@ -1,5 +1,5 @@
 import { workspaceContext } from "@/lib/server/context";
-import { billingConfigured, type WebBilling } from "@/lib/server/billing";
+import { billingEnforced, type WebBilling } from "@/lib/server/billing";
 import { pilotPlans, PLAN_NOTICE } from "@/lib/domain/plans";
 import { BillingPlans } from "@/components/billing-plans";
 import { BillingConfirmation } from "@/components/billing-confirmation";
@@ -29,10 +29,7 @@ export default async function Billing({
         new Date(state.current_period_end).getTime() > Date.now())
         ? subscriptionPlan
         : undefined;
-  const enabled =
-    billingConfigured() &&
-    !result?.error &&
-    ["inclusive", "exclusive"].includes(process.env.BILLING_TAX_MODE ?? "");
+  const enabled = billingEnforced() && !result?.error;
   return (
     <>
       <PageHeading

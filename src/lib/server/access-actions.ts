@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { userContext, workspaceContext, requireAdmin } from "./context";
 import { errorMessage, checked } from "./errors";
+import { billingEnforced } from "./billing";
 import { uuid, validAbn } from "@/lib/domain/validation";
 import type { ActionResult } from "@/lib/domain/types";
 
@@ -83,16 +84,11 @@ export async function inviteMember(input: unknown): Promise<ActionResult> {
       .parse(input);
     const { db, organization } = await requireAdmin();
     const token = checked(
-      await db.rpc(
-        process.env.STRIPE_SECRET_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY
-          ? "web_invite_member"
-          : "invite_member",
-        {
-          org: organization.id,
-          invite_email: data.email,
-          invite_role: data.role,
-        },
-      ),
+      await db.rpc(billingEnforced() ? "web_invite_member" : "invite_member", {
+        org: organization.id,
+        invite_email: data.email,
+        invite_role: data.role,
+      }),
     );
     return {
       ok: true,
@@ -109,9 +105,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
     const { db } = await userContext();
     const id = checked(
       await db.rpc(
-        process.env.STRIPE_SECRET_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY
-          ? "web_accept_invitation"
-          : "accept_invitation",
+        billingEnforced() ? "web_accept_invitation" : "accept_invitation",
         { invite_token: token },
       ),
     ) as string;
@@ -140,9 +134,7 @@ export async function updateMember(input: unknown): Promise<ActionResult> {
     const { db, organization } = await requireAdmin();
     checked(
       await db.rpc(
-        process.env.STRIPE_SECRET_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY
-          ? "web_set_member_role"
-          : "set_member_role",
+        billingEnforced() ? "web_set_member_role" : "set_member_role",
         {
           org: organization.id,
           target_user: data.user,

@@ -17,6 +17,13 @@ export function billingConfigured() {
     process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
+// Paid mode: web writes require a confirmed subscription and team changes use seat-checked RPCs.
+export function billingEnforced() {
+  return (
+    billingConfigured() &&
+    ["inclusive", "exclusive"].includes(process.env.BILLING_TAX_MODE ?? "")
+  );
+}
 export function stripeClient() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("Billing is not connected yet.");

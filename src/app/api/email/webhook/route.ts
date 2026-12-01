@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminClient } from "@/lib/server/billing";
 import { verifyResendEvent } from "@/lib/domain/resend-webhook";
+import { logFailure } from "@/lib/server/log";
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
@@ -25,7 +26,12 @@ export async function POST(request: NextRequest) {
       },
       secret,
     );
-  } catch {
+  } catch (e) {
+    logFailure(
+      "resend_webhook.invalid_event",
+      { svix_id: request.headers.get("svix-id")?.slice(0, 100) },
+      e,
+    );
     return NextResponse.json(
       { error: "Invalid signed event." },
       { status: 400 },
@@ -38,13 +44,28 @@ export async function POST(request: NextRequest) {
       "apply_web_resend_event",
       event,
     );
-    if (error || !data)
+    if (error || !data) {
+      logFailure(
+        error ? "resend_webhook.apply_failed" : "resend_webhook.unregistered",
+        {
+          event_key: event.event_key_value,
+          event_name: event.event_name,
+          delivery_id: event.delivery_hint,
+        },
+        error,
+      );
       return NextResponse.json(
         { error: "Delivery not yet registered." },
         { status: 503 },
       );
+    }
     return NextResponse.json({ received: true });
-  } catch {
+  } catch (e) {
+    logFailure(
+      "resend_webhook.apply_failed",
+      { event_key: event.event_key_value, delivery_id: event.delivery_hint },
+      e,
+    );
     return NextResponse.json(
       { error: "Event update unavailable." },
       { status: 503 },

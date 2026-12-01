@@ -4,23 +4,29 @@ import { revalidatePath } from "next/cache";
 import { requireWriter } from "./context";
 import { checked, errorMessage } from "./errors";
 import { uuid } from "@/lib/domain/validation";
-import { COLUMNS, validateImport, type ImportKind } from "@/lib/domain/csv";
+import {
+  compactImport,
+  importContentBytes,
+  MAX_IMPORT_BYTES,
+  validateImport,
+} from "@/lib/domain/csv";
 export async function importCsv(input: unknown) {
   try {
     const data = z
       .object({
         kind: z.enum(["customers", "suppliers", "expenses"]),
         rows: z
-          .array(z.array(z.string().max(10000)))
+          .array(z.array(z.string().max(10000)).max(200))
           .min(2)
           .max(1001),
         mapping: z.record(z.string(), z.string()),
         key: uuid,
       })
       .parse(input);
-    if (JSON.stringify(data).length > 2 * 1024 * 1024)
-      throw new Error("Import is too large.");
-    const preview = validateImport(data.kind, data.rows, data.mapping);
+    const rows = compactImport(data.rows, data.mapping);
+    if (importContentBytes(rows) > MAX_IMPORT_BYTES)
+      throw new Error("Import is too large. Split the file and retry.");
+    const preview = validateImport(data.kind, rows, data.mapping);
     if (preview.errors.length)
       throw new Error(
         `Fix ${preview.errors.length} invalid rows before importing.`,

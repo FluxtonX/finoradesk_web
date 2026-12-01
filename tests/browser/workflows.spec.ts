@@ -279,6 +279,17 @@ test("provider and worker endpoints reject calls while unavailable or unauthenti
   ).toBe(503);
 });
 
+test("pages send a restrictive content security policy", async ({
+  request,
+}) => {
+  for (const path of ["/", "/auth"]) {
+    const csp = (await request.get(path)).headers()["content-security-policy"];
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("connect-src 'self' http://127.0.0.1:54329");
+  }
+});
+
 test("private receipt upload and authorised preview", async ({ page }) => {
   await login(page);
   await page.goto("/workspace/receipts");

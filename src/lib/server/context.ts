@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { serverClient } from "@/lib/supabase/server";
+import { billingEnforced } from "./billing";
 import type { Membership, Organization, Role } from "@/lib/domain/types";
 
 export const userContext = cache(async () => {
@@ -51,14 +52,8 @@ export const workspaceContext = cache(async () => {
     assurance?.currentLevel !== "aal2"
   )
     redirect("/security?required=1");
-  const paidMode = !!(
-    process.env.STRIPE_SECRET_KEY &&
-    process.env.STRIPE_WEBHOOK_SECRET &&
-    process.env.SUPABASE_SERVICE_ROLE_KEY &&
-    ["inclusive", "exclusive"].includes(process.env.BILLING_TAX_MODE ?? "")
-  );
   let canWrite = membership.role !== "viewer";
-  if (paidMode) {
+  if (billingEnforced()) {
     const access = await db.rpc("web_access", {
       org: membership.organization.id,
     });

@@ -17,7 +17,7 @@ export const COLUMNS: Record<ImportKind, string[]> = {
   ],
 };
 export function parseCsv(text: string): string[][] {
-  if (new TextEncoder().encode(text).length > 2 * 1024 * 1024)
+  if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES)
     throw new Error("CSV files must be 2 MB or smaller.");
   const rows: string[][] = [];
   let row: string[] = [],
@@ -151,6 +151,28 @@ export function validateImport(
     }
   }
   return { values, errors, duplicates };
+}
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+// Keep only the header columns chosen in the mapping, so the request carries
+// the needed cells rather than every column of a wide spreadsheet export.
+export function compactImport(
+  rows: string[][],
+  mapping: Record<string, string>,
+) {
+  const headers = rows[0] ?? [];
+  const keep = [
+    ...new Set(Object.values(mapping).filter((h) => headers.includes(h))),
+  ].map((h) => headers.indexOf(h));
+  return rows.map((row) => keep.map((i) => row[i] ?? ""));
+}
+// UTF-8 size of the cell content, independent of JSON request overhead.
+export function importContentBytes(rows: string[][]) {
+  const encoder = new TextEncoder();
+  return rows.reduce(
+    (total, row) =>
+      total + row.reduce((sum, cell) => sum + encoder.encode(cell).length, 0),
+    0,
+  );
 }
 export function csvCell(value: unknown) {
   const raw = value == null ? "" : String(value);

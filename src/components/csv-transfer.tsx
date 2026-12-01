@@ -2,6 +2,8 @@
 import { useState } from "react";
 import {
   COLUMNS,
+  compactImport,
+  MAX_IMPORT_BYTES,
   parseCsv,
   validateImport,
   csvRow,
@@ -28,7 +30,8 @@ export function CsvTransfer({ canWrite }: { canWrite: boolean }) {
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      if (f.size > 2 * 1024 * 1024) throw new Error("Choose a CSV up to 2 MB.");
+      if (f.size > MAX_IMPORT_BYTES)
+        throw new Error("Choose a CSV up to 2 MB.");
       const parsed = parseCsv(await f.text());
       setRows(parsed);
       setMapping(
@@ -49,13 +52,23 @@ export function CsvTransfer({ canWrite }: { canWrite: boolean }) {
     setError("");
     setMessage("");
     try {
-      const r = await importCsv({ kind, rows, mapping, key });
+      // Send only mapped columns; the server action body limit is 4 MB.
+      const selected = compactImport(rows, mapping);
+      if (JSON.stringify(selected).length > 3_800_000)
+        throw new Error(
+          "This file is too large to import at once. Split it into smaller files.",
+        );
+      const r = await importCsv({ kind, rows: selected, mapping, key });
       if (r.ok) {
         setMessage(r.message);
         setServerErrors(r.errors as { row_number: number; error: string }[]);
       } else setError(r.message);
-    } catch {
-      setError("Connection interrupted. Retry this import safely.");
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message.startsWith("This file is too large")
+          ? e.message
+          : "Connection interrupted. Retry this import safely.",
+      );
     } finally {
       setBusy(false);
     }

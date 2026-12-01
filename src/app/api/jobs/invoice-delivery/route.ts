@@ -4,6 +4,7 @@ import {
   runDeliveryWorker,
   deliveryEnabled,
 } from "@/lib/server/delivery";
+import { logFailure } from "@/lib/server/log";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function POST(request: NextRequest) {
@@ -21,7 +22,8 @@ export async function POST(request: NextRequest) {
     );
   try {
     return NextResponse.json(await runDeliveryWorker());
-  } catch {
+  } catch (e) {
+    logFailure("email_worker.failed", {}, e);
     return NextResponse.json(
       { error: "Worker failed. Review server logs and queue state." },
       { status: 503 },
