@@ -1,4 +1,5 @@
 import "server-only";
+import { notFound } from "next/navigation";
 import { workspaceContext } from "./context";
 import { checked } from "./errors";
 import { pagination, searchText, validPeriod } from "@/lib/domain/validation";
@@ -93,7 +94,7 @@ export async function invoiceDetail(id: string) {
       .select("*")
       .eq("organization_id", organization.id)
       .eq("id", id)
-      .single(),
+      .maybeSingle(),
     db
       .from("invoice_items")
       .select("*")
@@ -121,8 +122,11 @@ export async function invoiceDetail(id: string) {
       .order("created_at", { ascending: false })
       .limit(30),
   ]);
+  // Unknown ids and invoices of other businesses both read as "not found".
+  const invoice = checked(results[0]) as Invoice | null;
+  if (!invoice) notFound();
   return {
-    invoice: checked(results[0]) as Invoice,
+    invoice,
     lines: (checked(results[1]) as InvoiceLine[]).map((l) => ({
       ...l,
       quantity: String(l.quantity),

@@ -75,7 +75,7 @@ export function searchText(input: string) {
   return input
     .trim()
     .slice(0, 100)
-    .replace(/[\\%_(),.*:]/g, " ");
+    .replace(/[\\%_(),.*:"]/g, " ");
 }
 export function pagination(value?: string) {
   const n = Number(value ?? 1);

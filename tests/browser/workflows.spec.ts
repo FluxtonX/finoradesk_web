@@ -129,6 +129,11 @@ test("customer → draft → issue → PDF → partial payment", async ({
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
   expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+  // Unknown or other-business invoice ids are "not found", not a server error.
+  const missing = await page.request.get(
+    "/workspace/invoices/00000000-0000-4000-8000-0000000000ff/pdf",
+  );
+  expect(missing.status()).toBe(404);
   await writeFile(
     `test-results/${info.project.name}-issued-invoice.pdf`,
     await pdf.body(),

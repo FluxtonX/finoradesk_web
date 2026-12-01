@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   verifyStripeEvent,
   eventIsSubscription,
-  subscriptionMetadata,
+  parsedSubscriptionMetadata,
   cancellationScheduled,
 } from "@/lib/domain/stripe-events";
 import {
@@ -49,18 +49,26 @@ export async function POST(request: NextRequest) {
         subscription.metadata.application !== "finoredesk")
     )
       return NextResponse.json({ received: true, ignored: true });
-    let meta = subscriptionMetadata(subscription.metadata);
+    let meta = parsedSubscriptionMetadata(subscription.metadata);
     const productId = subscription.items.data[0]?.price.product;
-    if (productId) {
+    if (meta && productId) {
       const product =
         typeof productId === "string"
           ? await stripeClient().products.retrieve(productId)
           : productId;
       if (!("deleted" in product) && product.metadata.finoredesk_plan)
-        meta = subscriptionMetadata({
+        meta = parsedSubscriptionMetadata({
           ...subscription.metadata,
           plan_id: product.metadata.finoredesk_plan,
         });
+    }
+    // Retrying cannot repair bad metadata: record it and stop Stripe's retries.
+    if (!meta) {
+      logFailure("stripe_webhook.invalid_metadata", {
+        ...details,
+        subscription_id: subscription.id,
+      });
+      return NextResponse.json({ received: true, ignored: true });
     }
     const customer =
       typeof subscription.customer === "string"

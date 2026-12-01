@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import {
   verifyStripeEvent,
   subscriptionMetadata,
+  parsedSubscriptionMetadata,
   eventIsSubscription,
   cancellationScheduled,
 } from "./stripe-events";
@@ -46,6 +47,13 @@ describe("provider boundary", () => {
     expect(() =>
       subscriptionMetadata({ organization_id: "evil", plan_id: "business" }),
     ).toThrow();
+    // Bad metadata is acknowledged (null) rather than retried forever.
+    expect(
+      parsedSubscriptionMetadata({
+        organization_id: "00000000-0000-4000-8000-000000000001",
+        plan_id: "enterprise",
+      }),
+    ).toBeNull();
     expect(
       eventIsSubscription({ type: "customer.created" } as Stripe.Event),
     ).toBe(false);

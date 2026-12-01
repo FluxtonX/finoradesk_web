@@ -10,7 +10,7 @@ import {
   runwayMonths,
   decimalMoney,
 } from "./money";
-import { validAbn, businessDate, validPeriod } from "./validation";
+import { validAbn, businessDate, validPeriod, searchText } from "./validation";
 import { safeNext } from "../config";
 import { buildInvoicePdf } from "./invoice-pdf";
 import type { Invoice, InvoiceLine } from "./types";
@@ -66,6 +66,14 @@ describe("version 1 financial rules", () => {
     expect(runwayMonths(10000, 3000)).toBe(3.33);
     expect(() => percentMargin(0, 1)).toThrow();
     expect(() => breakEvenUnits(1, 5, 5)).toThrow();
+  });
+});
+describe("search input", () => {
+  it("removes characters that would break PostgREST filters", () => {
+    const term = searchText(' INV-"1", (a)* ');
+    expect(term).not.toMatch(/["(),*]/);
+    expect(term).toContain("INV-");
+    expect(searchText("O'Brien")).toBe("O'Brien");
   });
 });
 describe("dates and access redirects", () => {

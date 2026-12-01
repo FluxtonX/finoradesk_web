@@ -9,13 +9,17 @@ export function verifyStripeEvent(
     "sk_test_signature_verification_only",
   ).webhooks.constructEvent(body, signature, secret);
 }
+const metadataSchema = z.object({
+  organization_id: z.uuid(),
+  plan_id: z.enum(["starter", "growth", "business"]),
+});
 export function subscriptionMetadata(value: unknown) {
-  return z
-    .object({
-      organization_id: z.uuid(),
-      plan_id: z.enum(["starter", "growth", "business"]),
-    })
-    .parse(value);
+  return metadataSchema.parse(value);
+}
+// Malformed metadata never becomes valid on retry, so callers acknowledge it.
+export function parsedSubscriptionMetadata(value: unknown) {
+  const result = metadataSchema.safeParse(value);
+  return result.success ? result.data : null;
 }
 export function eventIsSubscription(event: Stripe.Event) {
   return [
